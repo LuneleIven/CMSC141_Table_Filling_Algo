@@ -1,0 +1,11 @@
+# Defense DFA: copy the given transition table, then run:
+#     python main.py machines/Defense.txt
+# First line: DFA followed by the input symbols.
+# Each row: markers, state name, then the next state for each symbol.
+#     ->  start state      *  final state      -> *  start and final
+# One '->' row: minimize. Two '->' rows (two DFAs): test equivalence.
+# Every state needs a next state for every symbol. Delete rows you don't use.
+DFA   0    1
+-> q0 ___  ___
+q1    ___  ___
+* q2  ___  ___

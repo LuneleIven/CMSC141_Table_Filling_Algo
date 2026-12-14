@@ -1,0 +1,7 @@
+# Lesson 2.2 - Lesson Exercise 10: Show that the two DFAs are equivalent.
+DFA     0  1
+-> * A  A  B
+B       A  B
+-> * C  D  E
+* D     D  E
+E       C  E

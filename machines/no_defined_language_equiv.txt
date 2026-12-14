@@ -1,0 +1,7 @@
+# Lesson 2.2.3 - Equivalence of DFA: No Defined Language
+DFA      0   1
+-> * q0  q0  q1
+q1       q0  q1
+-> * r0  r1  r2
+* r1     r1  r2
+r2       r0  r2
