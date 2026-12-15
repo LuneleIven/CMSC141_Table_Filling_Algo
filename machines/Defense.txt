@@ -1,5 +1,5 @@
 # Defense DFA: copy the given transition table, then run:
-#     python main.py machines/Defense.txt
+#     python3 main.py machines/Defense.txt
 # First line: DFA followed by the input symbols.
 # Each row: markers, state name, then the next state for each symbol.
 #     ->  start state      *  final state      -> *  start and final
