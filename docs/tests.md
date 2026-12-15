@@ -6,14 +6,14 @@
 
 ## When to reach for it
 
-- **How it's used:** run from the project folder with `python -m unittest discover tests -v`. It uses only Python's built-in `unittest`, so there is nothing to install.
+- **How it's used:** run from the project folder with `python3 -m unittest discover tests -v`. It uses only Python's built-in `unittest`, so there is nothing to install.
 - **Reach for this when** you have changed `table_filling.py` or `main.py` and want to know the slides still come out the same.
 
 ## What is checked
 
 | Test class | Source | Checks |
 |---|---|---|
-| `ContainsOneOneZeroTest` | slides 10–16 | basis, all 3 rounds, blocks, minimized table |
+| `ContainsOneOneZeroTest` | slides 10–16 | basis, all 3 rounds, blocks, partial and renamed tables |
 | `NoDefinedLanguageMinTest` | slides 17–21 | q3 removed, all 3 rounds (round 2 in slide order), blocks |
 | `ContainsOneOneZeroV1V2Test` | slides 25–30 | not equivalent, only `q3`/`r3` merge; round timing per the stated rule |
 | `ContainsOneOneZeroV1V3Test` | slide 31 | not equivalent (slide says "do it yourself", so worked by hand) |
@@ -21,6 +21,7 @@
 | `LessonExerciseNineTest` | Lesson 2.2 #9 | D removed, rounds, 5 blocks with `F` and not `{D, F}` |
 | `LessonExerciseTenTest` | Lesson 2.2 #10 | equivalent, blocks `{A, C, D}` and `{B, E}` |
 | `ParserTest` | none | bad tables are rejected, and an unreachable state is removed |
+| `TypedInputTest` | none | a typed table gives the same rounds as the file, errors name the typed line, saving never overwrites |
 
 Two helpers make the checks read like the slides. `solve()` loads a machine file and runs the algorithm quietly. `asDict()` turns a round into `{"q0,q3": ["q0,q2", "q1,q2"]}`, the same shape as the slide line `[q0, q3]: [q0, q2], [q1, q2]`.
 

@@ -20,7 +20,8 @@ It works **backward, one round at a time**. It does not check every pair again a
 | Recursion, one round | `nextRound()` | adds one list of `(pair, [found pairs])` to `rounds`, and marks the found pairs as step `1`, `2`, … |
 | Repeat until a round finds nothing | `run()` | stops after the first round where every line is `None` |
 | Non-distinguishable pairs are equivalent | `equivalentPairs()`, `equivalentBlocks()` | the unmarked pairs, and the groups of states they form |
-| Minimized DFA | `minimize()` | a new `DFA` whose states are the blocks |
+| Partial DFA | `minimize()` | a new `DFA` whose states are the blocks, merged ones named `[q3,q4,q5]` |
+| Renamed states | `minimize(renamed=True)` | the same DFA, renumbered in row order by `newNames()` (`q0, q1, q2, [q3,q4,q5]` → `q0, q1, q2, q3`; `A, [B,H], C, F` → `A, B, C, D`) |
 | Equivalence of two DFAs | `areEquivalent()` | `True` if the pair of start states is unmarked |
 
 ## The round, in plain words
@@ -49,8 +50,8 @@ Table filling only compares how states behave. It does not know whether a state 
 
 ## It's working if
 
-- Every round printed by `python main.py machines/contains_110.txt` matches slides 13–16 line by line.
-- `python -m unittest discover tests -v` passes. Those tests check every round of the slide examples.
+- Every round printed by `python3 main.py machines/contains_110.txt` matches slides 13–16 line by line.
+- `python3 -m unittest discover tests -v` passes. Those tests check every round of the slide examples.
 - The last round printed always ends with "No new distinguishable pairs. The table is done."
 
 ## Where it fits

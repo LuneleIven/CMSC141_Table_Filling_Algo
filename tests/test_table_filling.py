@@ -5,11 +5,16 @@ Run from the repo root:
     python -m unittest discover tests -v
 """
 
+import contextlib
+import io
 import os
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
-from main import parseDFA
+import main
+from main import parseDFA, parseLines, saveDFA, typeDFA
 from table_filling import TableFilling
 
 MACHINES = os.path.join(os.path.dirname(__file__), "..", "machines")
@@ -65,13 +70,23 @@ class ContainsOneOneZeroTest(unittest.TestCase):
 
     def testMinimizedDFA(self):
         minimized = self.tf.minimize()
-        merged = "{q3, q4, q5}"
+        merged = "[q3,q4,q5]"
         self.assertEqual(minimized.starts, ["q0"])
         self.assertEqual(transitions(minimized), {
             "q0": (False, {"0": "q0", "1": "q1"}),
             "q1": (False, {"0": "q0", "1": "q2"}),
             "q2": (False, {"0": merged, "1": "q2"}),
             merged: (True, {"0": merged, "1": merged})})
+
+    def testRenamedDFA(self):
+        # The "Renamed states" table: [q3,q4,q5] becomes q3.
+        renamed = self.tf.minimize(renamed=True)
+        self.assertEqual(renamed.starts, ["q0"])
+        self.assertEqual(transitions(renamed), {
+            "q0": (False, {"0": "q0", "1": "q1"}),
+            "q1": (False, {"0": "q0", "1": "q2"}),
+            "q2": (False, {"0": "q3", "1": "q2"}),
+            "q3": (True, {"0": "q3", "1": "q3"})})
 
 
 class NoDefinedLanguageMinTest(unittest.TestCase):
@@ -114,9 +129,18 @@ class NoDefinedLanguageMinTest(unittest.TestCase):
 
     def testMinimizedDFA(self):
         minimized = self.tf.minimize()
-        self.assertEqual(minimized.starts, ["{q0, q4}"])
+        self.assertEqual(minimized.starts, ["[q0,q4]"])
         finals = [state.name for state in minimized.states if state.isFinal]
         self.assertEqual(finals, ["q2"])
+        renamed = self.tf.minimize(renamed=True)
+        # Renumbered in row order: [q0,q4] q0, [q1,q7] q1, q2, q5 -> q3, q6 -> q4.
+        self.assertEqual(renamed.starts, ["q0"])
+        self.assertEqual(transitions(renamed), {
+            "q0": (False, {"0": "q1", "1": "q3"}),
+            "q1": (False, {"0": "q4", "1": "q2"}),
+            "q2": (True, {"0": "q0", "1": "q2"}),
+            "q3": (False, {"0": "q2", "1": "q4"}),
+            "q4": (False, {"0": "q4", "1": "q0"})})
 
 
 class ContainsOneOneZeroV1V2Test(unittest.TestCase):
@@ -215,6 +239,12 @@ class LessonExerciseNineTest(unittest.TestCase):
                          [["A", "E"], ["B", "H"], ["C"], ["F"], ["G"]])
         self.assertEqual(len(self.tf.minimize().states), 5)
 
+    def testRenamedUsesLetters(self):
+        # [A,E] A, [B,H] B, C, F -> D, G -> E.
+        renamed = self.tf.minimize(renamed=True)
+        self.assertEqual([state.name for state in renamed.states], ["A", "B", "C", "D", "E"])
+        self.assertEqual(renamed.state("D").delta("1").name, "E")
+
 
 class LessonExerciseTenTest(unittest.TestCase):
     """lesson_exercise_10.txt: the DFAs are equivalent."""
@@ -262,12 +292,84 @@ class ParserTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.parseText("NFA 0 1\n-> q0 q0 q1\n* q1 q0 q1\n")
 
+    def testMarkersGluedToName(self):
+        # '->A' and '*C' with no space must still mark A as start and C as final.
+        dfa = self.parseText("DFA 0 1\n->A B C\nB A D\n*C E F\n*D E F\n*E E F\nF F F\n")
+        self.assertEqual(dfa.starts, ["A"])
+        self.assertEqual([s.name for s in dfa.states if s.isFinal], ["C", "D", "E"])
+        spaced = self.parseText("DFA 0 1\n-> * q0 q0 q1\nq1 q0 q1\n")
+        glued = self.parseText("DFA 0 1\n->*q0 q0 q1\nq1 q0 q1\n")
+        for dfa in (spaced, glued):
+            self.assertEqual(dfa.starts, ["q0"])
+            self.assertTrue(dfa.state("q0").isFinal)
+
+    def testMarkerOnNextState(self):
+        with self.assertRaisesRegex(ValueError, ":2: '->' and '\\*' go before"):
+            self.parseText("DFA 0 1\n-> q0 q0 *q1\n* q1 q0 q1\n")
+
     def testUnreachableStateIsRemoved(self):
         # q2 goes to q1, but nothing goes to q2, so the start cannot reach it.
         tf = TableFilling(self.parseText("DFA 0 1\n-> q0 q0 q1\n* q1 q1 q1\nq2 q1 q1\n"))
         tf.run(show=False)
         self.assertEqual(tf.removed, ["q2"])
         self.assertEqual(tf.equivalentBlocks(), [["q0"], ["q1"]])
+
+
+class TypedInputTest(unittest.TestCase):
+    """Typing the DFA in the terminal must give the same answer as a file."""
+
+    TABLE = ["DFA 0 1", "-> q0 q0 q1", "q1 q0 q2", "q2 q3 q2", "* q3 q4 q5",
+             "* q4 q4 q5", "* q5 q4 q5"]
+
+    def typed(self, answers):
+        """Run typeDFA() with 'answers' as what the user types."""
+        with mock.patch("builtins.input", side_effect=answers), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return typeDFA()
+
+    def testTypedMatchesFile(self):
+        lines = self.typed(["", *self.TABLE, "", "ignored"])
+        typedFill = TableFilling(parseLines(lines, "typed input"))
+        typedFill.run(show=False)
+        fileFill = solve("contains_110.txt")
+        self.assertEqual(typedFill.equivalentBlocks(), fileFill.equivalentBlocks())
+        self.assertEqual(typedFill.rounds, fileFill.rounds)
+
+    def testEndOfInputStopsTyping(self):
+        self.assertEqual(len(self.typed([*self.TABLE, EOFError])), len(self.TABLE))
+
+    def testErrorNamesTypedLine(self):
+        lines = self.typed(["DFA 0 1", "-> q0 q0 q1", "* q1 q0", ""])
+        with self.assertRaisesRegex(ValueError, "typed input:3:"):
+            parseLines(lines, "typed input")
+
+    def testSaveMakesNewFileAndNeverOverwrites(self):
+        lines = self.typed([*self.TABLE, ""])
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "old.txt"), "w") as oldFile:
+                oldFile.write("keep me")
+            with mock.patch("builtins.input", side_effect=["old", "../up", "mine"]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                saveDFA(lines, folder)
+            with open(os.path.join(folder, "old.txt")) as oldFile:
+                self.assertEqual(oldFile.read(), "keep me")
+            self.assertFalse(os.path.exists(os.path.join(folder, "..", "up.txt")))
+            saved = TableFilling(parseDFA(os.path.join(folder, "mine.txt")))
+            saved.run(show=False)
+            self.assertEqual(saved.equivalentBlocks(), solve("contains_110.txt").equivalentBlocks())
+
+    def testMainWithoutFileReadsTerminal(self):
+        output = io.TextIOWrapper(io.BytesIO())   # main() calls stdout.reconfigure()
+        with mock.patch.object(sys, "argv", ["main.py"]), \
+                mock.patch("builtins.input", side_effect=[*self.TABLE, "", ""]), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(main.main(), 0)
+        output.seek(0)
+        printed = output.read()
+        self.assertIn("Minimize the DFA:", printed)
+        self.assertIn("Partial DFA (combine equivalent states):", printed)
+        self.assertIn("* [q3,q4,q5]", printed)
+        self.assertIn("Renamed states:", printed)
 
 
 if __name__ == "__main__":
